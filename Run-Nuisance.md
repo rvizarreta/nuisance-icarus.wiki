@@ -35,3 +35,13 @@ Source the setup script
 source Linux/setup.sh
 ```
 
+Go back to repository
+```bash
+cd ../nuisance-icarus
+```
+
+Run processing
+```bash
+source process_genie.sh
+```
+
