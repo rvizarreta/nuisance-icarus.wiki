@@ -1,0 +1,37 @@
+To run Nuisance, first enter the SL7 container:
+```bash
+sh /exp/$(id -ng)/data/users/vito/podman/start_SL7dev_jsl.sh
+```
+
+Now go to your work area:
+```bash
+/exp/icarus/app/users/rvizarr/nuisance-icarus
+```
+
+# Set up the SBN software environment:
+```bash
+source /cvmfs/icarus.opensciencegrid.org/products/icarus/setup_icarus.sh
+```
+
+# Setup GENIE and cmake
+```bash
+setup genie v3_04_00 -q e20:prof
+setup cmake v3_21_4
+```
+
+# Configure the build:
+```bash
+cd build
+cmake ../nuisance-icarus -DGENIE_ENABLED=ON -DProb3plusplus_ENABLED=OFF -Dnusystematics_ENABLED=OFF  -DNuWro_ENABLED=OFF
+```
+
+# Build and install
+```build
+make install
+```
+
+# Source the setup script
+```bash
+source Linux/setup.sh
+```
+
