@@ -37,7 +37,7 @@ source Linux/setup.sh
 
 Go back to repository
 ```bash
-cd ../nuisance-icarus
+cd ../nuisance-icarus/cards
 ```
 
 Run processing
