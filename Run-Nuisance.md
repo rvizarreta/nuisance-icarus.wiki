@@ -1,5 +1,6 @@
 To run Nuisance, first enter the SL7 container:
 ```bash
+tmux new -s nuisance   # or: tmux attach -t nusyst
 sh /exp/$(id -ng)/data/users/vito/podman/start_SL7dev_jsl.sh
 ```
 
