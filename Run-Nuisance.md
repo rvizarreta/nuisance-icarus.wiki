@@ -6,7 +6,7 @@ sh /exp/$(id -ng)/data/users/vito/podman/start_SL7dev_jsl.sh
 
 Now go to your work area:
 ```bash
-/exp/icarus/app/users/rvizarr/nuisance-icarus
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus
 ```
 
 Set up the SBN software environment:
