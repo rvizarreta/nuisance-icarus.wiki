@@ -1,5 +1,3 @@
-# Multi-generator `nuisflat` runbook
-
 End-to-end instructions for running `nuisflat` on each generator sample, then downloading the outputs to the local Google Drive workspace.
 
 ## Status
@@ -191,14 +189,14 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE
 ### GENIE LQCD — numu
 
 ```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/AR23_20i_01_000/fhc_Nu14/output_GENIE_0.nuisflat.root" \
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_LQCD/fhc_Nu14/output_GENIE_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/tests-numu/"
 ```
 
 ### GENIE LQCD — numubar
 
 ```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/AR23_20i_01_000/fhc_Nu-14/output_GENIE_0.nuisflat.root" \
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_LQCD/fhc_Nu-14/output_GENIE_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/tests-numubar/"
 ```
 
@@ -266,14 +264,14 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE
 ### GENIE LQCD — numu
 
 ```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/AR23_20i_01_000/fhc_Nu14/*" \
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_LQCD/fhc_Nu14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/fhc_Nu14/"
 ```
 
 ### GENIE LQCD — numubar
 
 ```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/AR23_20i_01_000/fhc_Nu-14/*" \
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_LQCD/fhc_Nu-14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/fhc_Nu-14/"
 ```
 
