@@ -1,5 +1,3 @@
-# Multi-generator `nuisflat` runbook
-
 End-to-end instructions for running `nuisflat` on each generator sample, then downloading the outputs to the local Google Drive workspace.
 
 ## Status
