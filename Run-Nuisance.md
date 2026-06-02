@@ -6,12 +6,12 @@ End-to-end instructions for running `nuisflat` on each generator sample, then do
 
 | Generator | Status | Blocker |
 | --- | --- | --- |
-| GENIE CV (`AR23_20i_00_000`) | Ready | — |
-| GiBUU | Ready | — (current build supports it) |
+| GENIE CV (`AR23_20i_00_000`) | Done | — |
+| GiBUU | Done | — |
+| GENIE LQCD (`AR23_20i_01_000`) | Ready to run | Raw files on `/pnfs`, current build works |
 | NuWro | Blocked | Needs NuWro install + rebuild with `-DNuWro_ENABLED=ON` |
-| NEUT | Blocked | Needs NEUT source (private repo) + install + rebuild |
-| GENIE LQCD (`AR23_20i_01_000`) | Blocked | No raw `.root` files on disk (only `.nuisflat.root` from Jaesung) |
-| GENIE MINERvA (`AR23_20i_02_000`) | Blocked | Same as LQCD |
+| NEUT | Blocked (build) | Raw files on `/pnfs`; needs NEUT install + rebuild |
+| GENIE MINERvA (`AR23_20i_02_000`) | Blocked | No raw `.root` files anywhere — only Jaesung's `.nuisflat.root` |
 
 ## 1. Enter SL7 container
 
@@ -42,7 +42,7 @@ GiBUU does **not** need its own cmake flag — its native input handler is compi
 cd build
 ```
 
-### 4a. GENIE + GiBUU (current — works now)
+### 4a. GENIE + GiBUU + GENIE LQCD (current — works now)
 
 ```bash
 cmake ../nuisance-icarus \
@@ -65,7 +65,7 @@ cmake ../nuisance-icarus \
 ```
 
 > [!WARNING]
-> I don't know the exact cmake variable name this `nuisance-icarus` fork uses for the NuWro install location — common variants are `NUWRO`, `NUWRO_ROOT`, or `NuWro_DIR`. Check `nuisance-icarus/cmake/` for which one is expected before running.
+> The exact cmake variable name for the NuWro install location is unknown — common variants are `NUWRO`, `NUWRO_ROOT`, or `NuWro_DIR`. Check `nuisance-icarus/cmake/` before running.
 
 ### 4c. + NEUT (pending NEUT install)
 
@@ -95,55 +95,87 @@ cd ../nuisance-icarus/cards
 Pick the script for the generator:
 
 ```bash
-source process_genie.sh    # GENIE CV  — works now
-source process_gibuu.sh    # GiBUU     — works now
-source process_nuwro.sh    # NuWro     — requires build 4b
-source process_neut.sh     # NEUT      — requires build 4c
+source process_genie.sh        # GENIE CV       — done
+source process_gibuu.sh        # GiBUU          — done
+source process_genie_lqcd.sh   # GENIE LQCD     — ready (reads from /pnfs)
+source process_nuwro.sh        # NuWro          — requires build 4b
+source process_neut.sh         # NEUT           — requires build 4c (reads from /pnfs)
 ```
+
+> [!NOTE]
+> `process_genie_lqcd.sh` and `process_neut.sh` read raw files from `/pnfs` (tape-backed). On first access, files may need to be staged from tape — expect a wait before the first nuisflat call starts.
 
 ## 7. Test download (one file each)
 
-Smoke-test one file per flux direction before pulling the full set. Local Google Drive layout uses one subdir per generator: `Generators/<GEN>/{tests-numu, tests-numubar, fhc_Nu14, fhc_Nu-14}/`.
-
 > [!NOTE]
-> The GiBUU file index starts at `1000`, not `0`. All other generators start at `0`.
+> GiBUU file index starts at `1000`, not `0`. All other generators start at `0`.
 
-### GENIE CV
+### GENIE CV — numu
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/fhc_Nu14/output_GENIE_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE/tests-numu/"
+```
 
+### GENIE CV — numubar
+
+```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/fhc_Nu-14/output_GENIE_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE/tests-numubar/"
 ```
 
-### GiBUU
+### GENIE LQCD — numu
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/AR23_20i_01_000/fhc_Nu14/output_GENIE_0.nuisflat.root" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/tests-numu/"
+```
+
+### GENIE LQCD — numubar
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/AR23_20i_01_000/fhc_Nu-14/output_GENIE_0.nuisflat.root" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/tests-numubar/"
+```
+
+### GiBUU — numu
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu14/output_GiBUU_1000.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/tests-numu/"
+```
 
+### GiBUU — numubar
+
+```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu-14/output_GiBUU_1000.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/tests-numubar/"
 ```
 
-### NuWro (after build 4b)
+### NuWro — numu (after build 4b)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu14/output_NuWro_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/tests-numu/"
+```
 
+### NuWro — numubar (after build 4b)
+
+```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu-14/output_NuWro_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/tests-numubar/"
 ```
 
-### NEUT (after build 4c)
+### NEUT — numu (after build 4c)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu14/output_NEUT_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/tests-numu/"
+```
 
+### NEUT — numubar (after build 4c)
+
+```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu-14/output_NEUT_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/tests-numubar/"
 ```
@@ -153,48 +185,78 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/
 > [!WARNING]
 > GiBUU has ~2142 files in `fhc_Nu14` and ~1600 in `fhc_Nu-14`. Expect a long transfer.
 
-### GENIE CV
+### GENIE CV — numu
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/fhc_Nu14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE/fhc_Nu14/"
+```
 
+### GENIE CV — numubar
+
+```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/fhc_Nu-14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE/fhc_Nu-14/"
 ```
 
-### GiBUU
+### GENIE LQCD — numu
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/AR23_20i_01_000/fhc_Nu14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/fhc_Nu14/"
+```
+
+### GENIE LQCD — numubar
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE/AR23_20i_01_000/fhc_Nu-14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/fhc_Nu-14/"
+```
+
+### GiBUU — numu
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/fhc_Nu14/"
+```
 
+### GiBUU — numubar
+
+```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu-14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/fhc_Nu-14/"
 ```
 
-### NuWro (after build 4b)
+### NuWro — numu (after build 4b)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu14/"
+```
 
+### NuWro — numubar (after build 4b)
+
+```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu-14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu-14/"
 ```
 
-### NEUT (after build 4c)
+### NEUT — numu (after build 4c)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/fhc_Nu14/"
+```
 
+### NEUT — numubar (after build 4c)
+
+```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu-14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/fhc_Nu-14/"
 ```
 
 ## Open questions
 
-1. **GENIE LQCD / MINERvA raw files** — Jaesung's directories under `AR23_20i_01_000` and `AR23_20i_02_000` contain only `.nuisflat.root` outputs (from his own signal definition). Awaiting response on whether raw GENIE files are available so a re-run with the patched `ICARUS_1muNp0pi_IsSignal` is possible.
-2. **NuWro install path** — confirm with Jaesung whether a shared NuWro install exists on the GPVM before building from source.
-3. **NEUT private repo access** — need to email NEUT authors per Jaesung's pointer to `https://github.com/neut-devel/neut`.
+1. **GENIE MINERvA raw files** — `AR23_20i_02_000` has only `.nuisflat.root` files both on `/exp` and `/pnfs`. Awaiting response from Jaesung on whether raw GENIE files exist somewhere.
+2. **NuWro install** — confirm with Jaesung whether a shared NuWro install exists on the GPVM before building from source.
+3. **NEUT private repo access** — need to contact NEUT authors via `https://github.com/neut-devel/neut`.
