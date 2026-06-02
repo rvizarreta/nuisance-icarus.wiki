@@ -1,15 +1,19 @@
+# Multi-generator `nuisflat` runbook
+
 End-to-end instructions for running `nuisflat` on each generator sample, then downloading the outputs to the local Google Drive workspace.
 
 ## Status
 
-| Generator | Status | Blocker |
+| Generator | Status | Notes |
 | --- | --- | --- |
 | GENIE CV (`AR23_20i_00_000`) | Done | — |
 | GiBUU | Done | — |
-| GENIE LQCD (`AR23_20i_01_000`) | Ready to run | Raw files on `/pnfs`, current build works |
-| NuWro | Blocked | Needs NuWro install + rebuild with `-DNuWro_ENABLED=ON` |
+| GENIE LQCD (`AR23_20i_01_000`) | Ready to run | Raw files on `/pnfs` |
+| NuWro | Waiting on Jaesung | Handler works; files need flux/xsec histograms regenerated |
 | NEUT | Blocked (build) | Raw files on `/pnfs`; needs NEUT install + rebuild |
-| GENIE MINERvA (`AR23_20i_02_000`) | Blocked | No raw `.root` files anywhere — only Jaesung's `.nuisflat.root` |
+| GENIE MINERvA (`AR23_20i_02_000`) | Blocked | No raw `.root` files anywhere |
+
+---
 
 ## 1. Enter SL7 container
 
@@ -32,17 +36,72 @@ setup genie v3_04_00 -q e20:prof
 setup cmake v3_21_4
 ```
 
-## 4. Configure the build
+## 4. Build NuWro (one-time)
 
-GiBUU does **not** need its own cmake flag — its native input handler is compiled in by default. NuWro and NEUT each require an external install and the corresponding `*_ENABLED=ON` flag.
+NuWro must be built before `nuisance-icarus` can be configured with NuWro support.
+
+### 4a. Clone NuWro 25.11
 
 ```bash
-cd build
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus
+git clone -b nuwro_25.11 https://github.com/NuWro/nuwro.git
 ```
 
-### 4a. GENIE + GiBUU + GENIE LQCD (current — works now)
+### 4b. Build NuWro
+
+NuWro uses a plain `Makefile`. ROOT and PYTHIA6 are provided by UPS after `setup genie`. The Makefile variable `ROOTEGPythia6_ROOT` must be overridden because `libEGPythia6.so` (in `$ROOTSYS/lib`) and `libPythia6.so` (in the PYTHIA6 UPS product) live in different directories.
 
 ```bash
+cd nuwro
+make \
+  "LDFLAGS=`${ROOTSYS}/bin/root-config --libs` \
+  -L${ROOTSYS}/lib \
+  -L${PYTHIA6_LIBRARY} \
+  -Wl,-rpath,${PYTHIA6_LIBRARY} \
+  -lEGPythia6 -lPythia6 -lGeom -lMinuit -lgfortran" \
+  ROOTEGPythia6_ROOT=${ROOTSYS}
+```
+
+Output goes to `bin/`. Key file: `bin/event1.so` (ROOT dictionary for NuWro's event format).
+
+## 5. Configure the `nuisance-icarus` build
+
+`nuisance-icarus` does not ship a `FindNuWro.cmake`. Write one manually before running cmake:
+
+```bash
+cat > /exp/icarus/app/users/rvizarr/nuisance-icarus/nuisance-icarus/cmake/Modules/FindNuWro.cmake << 'EOF'
+# FindNuWro.cmake — NuWro built with make (no lib prefix on event1.so)
+find_path(NuWro_INC_DIR
+  NAMES event1.h
+  HINTS ${NUWRO} $ENV{NUWRO}
+  PATH_SUFFIXES src
+  NO_DEFAULT_PATH
+)
+if(NUWRO)
+  set(NuWro_event1_LIBRARY "${NUWRO}/bin/event1.so" CACHE FILEPATH "NuWro event1 library")
+elseif(DEFINED ENV{NUWRO})
+  set(NuWro_event1_LIBRARY "$ENV{NUWRO}/bin/event1.so" CACHE FILEPATH "NuWro event1 library")
+endif()
+include(FindPackageHandleStandardArgs)
+find_package_handle_standard_args(NuWro REQUIRED_VARS NuWro_INC_DIR NuWro_event1_LIBRARY)
+if(NuWro_FOUND AND NOT TARGET NuWro::All)
+  add_library(NuWro::All IMPORTED SHARED)
+  set_target_properties(NuWro::All PROPERTIES
+    IMPORTED_LOCATION             ${NuWro_event1_LIBRARY}
+    INTERFACE_INCLUDE_DIRECTORIES ${NuWro_INC_DIR}
+  )
+endif()
+EOF
+```
+
+> [!NOTE]
+> `nuisance-icarus`'s `CMakeLists.txt` appends `-DNuWro_ENABLED` to `CONFIG_COMPILE_DEFINTIONS` but only passes it to the `BuildDynamicSample` script — not to the cmake target compilation. The `-DCMAKE_CXX_FLAGS` workaround below forces the flag into all compiled translation units.
+
+### 5a. GENIE + GiBUU (no NuWro/NEUT)
+
+```bash
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus/build
+rm -f CMakeCache.txt
 cmake ../nuisance-icarus \
   -DGENIE_ENABLED=ON \
   -DProb3plusplus_ENABLED=OFF \
@@ -50,37 +109,43 @@ cmake ../nuisance-icarus \
   -DNuWro_ENABLED=OFF
 ```
 
-### 4b. + NuWro (pending NuWro install)
+### 5b. + NuWro
 
 ```bash
-# NOT YET RUNNABLE — requires a NuWro install path
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus/build
+rm -f CMakeCache.txt
 cmake ../nuisance-icarus \
   -DGENIE_ENABLED=ON \
   -DProb3plusplus_ENABLED=OFF \
   -Dnusystematics_ENABLED=OFF \
   -DNuWro_ENABLED=ON \
-  -DNUWRO=/path/to/nuwro/install
+  -DNuWro=ON \
+  -DNUWRO=/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro \
+  -DCMAKE_CXX_FLAGS="-DNuWro_ENABLED -I/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro/src"
 ```
 
-> [!WARNING]
-> The exact cmake variable name for the NuWro install location is unknown — common variants are `NUWRO`, `NUWRO_ROOT`, or `NuWro_DIR`. Check `nuisance-icarus/cmake/` before running.
-
-### 4c. + NEUT (pending NEUT install)
+### 5c. + NEUT (pending NEUT install)
 
 ```bash
 # NOT YET RUNNABLE — requires NEUT source access from authors + install
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus/build
+rm -f CMakeCache.txt
 cmake ../nuisance-icarus \
   -DGENIE_ENABLED=ON \
   -DProb3plusplus_ENABLED=OFF \
   -Dnusystematics_ENABLED=OFF \
+  -DNuWro_ENABLED=ON \
+  -DNuWro=ON \
+  -DNUWRO=/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro \
+  -DCMAKE_CXX_FLAGS="-DNuWro_ENABLED -I/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro/src" \
   -DNEUT_ENABLED=ON \
   -DNEUT_ROOT=/path/to/neut/install
 ```
 
 > [!WARNING]
-> Same caveat as NuWro regarding the exact cmake variable name.
+> The exact cmake variable name for the NEUT install path is unknown — check `nuisance-icarus/cmake/` for which one is expected.
 
-## 5. Build and install
+## 6. Build and install
 
 ```bash
 make install
@@ -88,25 +153,26 @@ source Linux/setup.sh
 cd ../nuisance-icarus/cards
 ```
 
-## 6. Run processing
-
-Pick the script for the generator:
+## 7. Run processing
 
 ```bash
-source process_genie.sh        # GENIE CV       — done
-source process_gibuu.sh        # GiBUU          — done
-source process_genie_lqcd.sh   # GENIE LQCD     — ready (reads from /pnfs)
-source process_nuwro.sh        # NuWro          — requires build 4b
-source process_neut.sh         # NEUT           — requires build 4c (reads from /pnfs)
+source process_genie.sh        # GENIE CV          — done
+source process_gibuu.sh        # GiBUU             — done
+source process_genie_lqcd.sh   # GENIE LQCD        — ready (reads from /pnfs)
+source process_nuwro.sh        # NuWro             — waiting on Jaesung
+source process_neut.sh         # NEUT              — requires build 5c
 ```
 
 > [!NOTE]
-> `process_genie_lqcd.sh` and `process_neut.sh` read raw files from `/pnfs` (tape-backed). On first access, files may need to be staged from tape — expect a wait before the first nuisflat call starts.
-
-## 7. Test download (one file each)
+> `process_genie_lqcd.sh` and `process_neut.sh` read from `/pnfs` (tape-backed). Files may need to be staged on first access — expect a delay before the first nuisflat call starts.
 
 > [!NOTE]
-> GiBUU file index starts at `1000`, not `0`. All other generators start at `0`.
+> NuWro requires `regennuwro=1` in `GENIE.card` because Jaesung's files do not contain embedded flux/xsec histograms. Add `<config regennuwro='1'/>` before running `process_nuwro.sh`.
+
+## 8. Test download (one file each)
+
+> [!NOTE]
+> GiBUU file index starts at `1`, not `0`. All other generators start at `0`.
 
 ### GENIE CV — numu
 
@@ -139,46 +205,46 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE
 ### GiBUU — numu
 
 ```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu14/output_GiBUU_1000.nuisflat.root" \
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu14/output_GiBUU_1.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/tests-numu/"
 ```
 
 ### GiBUU — numubar
 
 ```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu-14/output_GiBUU_1000.nuisflat.root" \
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu-14/output_GiBUU_1.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/tests-numubar/"
 ```
 
-### NuWro — numu (after build 4b)
+### NuWro — numu (after Jaesung updates files)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu14/output_NuWro_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/tests-numu/"
 ```
 
-### NuWro — numubar (after build 4b)
+### NuWro — numubar (after Jaesung updates files)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu-14/output_NuWro_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/tests-numubar/"
 ```
 
-### NEUT — numu (after build 4c)
+### NEUT — numu (after build 5c)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu14/output_NEUT_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/tests-numu/"
 ```
 
-### NEUT — numubar (after build 4c)
+### NEUT — numubar (after build 5c)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu-14/output_NEUT_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/tests-numubar/"
 ```
 
-## 8. Full downloads
+## 9. Full downloads
 
 > [!WARNING]
 > GiBUU has ~2142 files in `fhc_Nu14` and ~1600 in `fhc_Nu-14`. Expect a long transfer.
@@ -225,28 +291,28 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/fhc_Nu-14/"
 ```
 
-### NuWro — numu (after build 4b)
+### NuWro — numu (after Jaesung updates files)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu14/"
 ```
 
-### NuWro — numubar (after build 4b)
+### NuWro — numubar (after Jaesung updates files)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu-14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu-14/"
 ```
 
-### NEUT — numu (after build 4c)
+### NEUT — numu (after build 5c)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/fhc_Nu14/"
 ```
 
-### NEUT — numubar (after build 4c)
+### NEUT — numubar (after build 5c)
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu-14/*" \
@@ -255,6 +321,6 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/
 
 ## Open questions
 
-1. **GENIE MINERvA raw files** — `AR23_20i_02_000` has only `.nuisflat.root` files both on `/exp` and `/pnfs`. Awaiting response from Jaesung on whether raw GENIE files exist somewhere.
-2. **NuWro install** — confirm with Jaesung whether a shared NuWro install exists on the GPVM before building from source.
-3. **NEUT private repo access** — need to contact NEUT authors via `https://github.com/neut-devel/neut`.
+1. **NuWro files** — Jaesung regenerating files with embedded flux/xsec histograms. Once available, add `<config regennuwro='1'/>` to `GENIE.card` and run `process_nuwro.sh`.
+2. **GENIE MINERvA raw files** — `AR23_20i_02_000` has only `.nuisflat.root` both on `/exp` and `/pnfs`. Awaiting response from Jaesung.
+3. **NEUT private repo access** — contact NEUT authors via `https://github.com/neut-devel/neut`.
