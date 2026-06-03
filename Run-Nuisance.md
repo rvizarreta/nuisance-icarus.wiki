@@ -6,10 +6,10 @@ End-to-end instructions for running `nuisflat` on each generator sample, then do
 | --- | --- | --- |
 | GENIE CV (`AR23_20i_00_000`) | Done | — |
 | GiBUU | Done | — |
-| GENIE LQCD (`AR23_20i_01_000`) | Ready to run | Raw files on `/pnfs` |
-| NuWro | Waiting on Jaesung | Handler works; files need flux/xsec histograms regenerated |
+| GENIE LQCD (`AR23_20i_01_000`) | Done | — |
+| NuWro | Done | — |
+| GENIE MINERvA (`AR23_20i_02_000`) | Done | — |
 | NEUT | Blocked (build) | Raw files on `/pnfs`; needs NEUT install + rebuild |
-| GENIE MINERvA (`AR23_20i_02_000`) | Blocked | No raw `.root` files anywhere |
 
 ---
 
@@ -303,6 +303,20 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu-14/"
 ```
 
+### GENIE MINERvA — numu
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_MINERvA/fhc_Nu14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_MINERvA/fhc_Nu14/"
+```
+
+### GENIE MINERvA — numubar
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_MINERvA/fhc_Nu-14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_MINERvA/fhc_Nu-14/"
+```
+
 ### NEUT — numu (after build 5c)
 
 ```bash
@@ -319,6 +333,4 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/
 
 ## Open questions
 
-1. **NuWro files** — Jaesung regenerating files with embedded flux/xsec histograms. Once available, add `<config regennuwro='1'/>` to `GENIE.card` and run `process_nuwro.sh`.
-2. **GENIE MINERvA raw files** — `AR23_20i_02_000` has only `.nuisflat.root` both on `/exp` and `/pnfs`. Awaiting response from Jaesung.
-3. **NEUT private repo access** — contact NEUT authors via `https://github.com/neut-devel/neut`.
+1. **NEUT private repo access** — contact NEUT authors via `https://github.com/neut-devel/neut`.
