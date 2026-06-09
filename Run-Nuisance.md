@@ -2,16 +2,17 @@ End-to-end instructions for running `nuisflat` on each generator sample, then do
 
 ## Status
 
-| Generator | Status | Notes |
-| --- | --- | --- |
-| GENIE CV (`AR23_20i_00_000`) | Done | — |
-| GiBUU | Done | — |
-| GENIE LQCD (`AR23_20i_01_000`) | Done | — |
-| NuWro | Done | — |
-| GENIE MINERvA (`AR23_20i_02_000`) | Done | — |
-| NEUT | Blocked (build) | Raw files on `/pnfs`; needs NEUT install + rebuild |
+| Generator | Status |
+| --- | --- |
+| GENIE CV (`AR23_20i_00_000`) | Done |
+| GiBUU | Done |
+| GENIE LQCD (`AR23_20i_01_000`) | Done |
+| GENIE MINERvA (`AR23_20i_02_000`) | Done |
+| NuWro | Done |
+| NEUT | Done (grid submission required) |
 
----
+> [!NOTE]
+> NEUT and GiBUU files live on `/pnfs/icarus/persistent/users/jskim/Generators/` (tape-backed). All others on `/exp/icarus/data/users/jskim/Generators/`. NEUT was processed on the grid because the GPVM cannot hold its memory footprint.
 
 ## 1. Enter SL7 container
 
@@ -62,9 +63,40 @@ make \
 
 Output goes to `bin/`. Key file: `bin/event1.so` (ROOT dictionary for NuWro's event format).
 
-## 5. Configure the `nuisance-icarus` build
+## 5. Build NEUT (one-time)
 
-`nuisance-icarus` does not ship a `FindNuWro.cmake`. Write one manually before running cmake:
+NEUT requires access to the private `neut-devel/neut` repository — request from the authors (Yoshinari Hayato, Luke Pickering, Seisho Abe, Clarence Wret).
+
+### 5a. Clone NEUT 6.1.3
+
+```bash
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus
+git clone -b 6.1.3 https://github.com/neut-devel/neut.git
+```
+
+GitHub credentials will be required.
+
+### 5b. Build NEUT
+
+NEUT uses cmake and bundles most dependencies internally (FMT, toml11, Eigen3, NuHepMC, etc.). No PYTHIA shenanigans required.
+
+```bash
+cd neut
+mkdir build && cd build
+cmake ../ -DNEUT_WERROR_ENABLED=OFF
+make install
+```
+
+> [!NOTE]
+> The cmake configure step prompts for an SSH passphrase (to pull NEUT-Data via git). The build itself takes ~20 minutes.
+
+Key files produced:
+- `build/Linux/lib/cmake/NEUT/NEUTConfig.cmake` — picked up automatically by `find_package(NEUT)`
+- `build/Linux/bin/setup.NEUT.sh` — environment setup
+
+## 6. `FindNuWro.cmake` for `nuisance-icarus` (one-time)
+
+`nuisance-icarus` does not ship a `FindNuWro.cmake`. Write one manually:
 
 ```bash
 cat > /exp/icarus/app/users/rvizarr/nuisance-icarus/nuisance-icarus/cmake/Modules/FindNuWro.cmake << 'EOF'
@@ -93,39 +125,13 @@ EOF
 ```
 
 > [!NOTE]
-> `nuisance-icarus`'s `CMakeLists.txt` appends `-DNuWro_ENABLED` to `CONFIG_COMPILE_DEFINTIONS` but only passes it to the `BuildDynamicSample` script — not to the cmake target compilation. The `-DCMAKE_CXX_FLAGS` workaround below forces the flag into all compiled translation units.
+> `nuisance-icarus`'s `CMakeLists.txt` appends `-DNuWro_ENABLED` to `CONFIG_COMPILE_DEFINTIONS` but only passes it to the `BuildDynamicSample` script — not to cmake targets. The `-DCMAKE_CXX_FLAGS` workaround below forces the flag into all compiled translation units.
 
-### 5a. GENIE + GiBUU (no NuWro/NEUT)
-
-```bash
-cd /exp/icarus/app/users/rvizarr/nuisance-icarus/build
-rm -f CMakeCache.txt
-cmake ../nuisance-icarus \
-  -DGENIE_ENABLED=ON \
-  -DProb3plusplus_ENABLED=OFF \
-  -Dnusystematics_ENABLED=OFF \
-  -DNuWro_ENABLED=OFF
-```
-
-### 5b. + NuWro
+## 7. Configure and build `nuisance-icarus`
 
 ```bash
-cd /exp/icarus/app/users/rvizarr/nuisance-icarus/build
-rm -f CMakeCache.txt
-cmake ../nuisance-icarus \
-  -DGENIE_ENABLED=ON \
-  -DProb3plusplus_ENABLED=OFF \
-  -Dnusystematics_ENABLED=OFF \
-  -DNuWro_ENABLED=ON \
-  -DNuWro=ON \
-  -DNUWRO=/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro \
-  -DCMAKE_CXX_FLAGS="-DNuWro_ENABLED -I/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro/src"
-```
+source /exp/icarus/app/users/rvizarr/nuisance-icarus/neut/build/Linux/bin/setup.NEUT.sh
 
-### 5c. + NEUT (pending NEUT install)
-
-```bash
-# NOT YET RUNNABLE — requires NEUT source access from authors + install
 cd /exp/icarus/app/users/rvizarr/nuisance-icarus/build
 rm -f CMakeCache.txt
 cmake ../nuisance-icarus \
@@ -137,37 +143,129 @@ cmake ../nuisance-icarus \
   -DNUWRO=/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro \
   -DCMAKE_CXX_FLAGS="-DNuWro_ENABLED -I/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro/src" \
   -DNEUT_ENABLED=ON \
-  -DNEUT_ROOT=/path/to/neut/install
-```
+  -DNEUT_ROOT=/exp/icarus/app/users/rvizarr/nuisance-icarus/neut/build/Linux
 
-> [!WARNING]
-> The exact cmake variable name for the NEUT install path is unknown — check `nuisance-icarus/cmake/` for which one is expected.
-
-## 6. Build and install
-
-```bash
 make install
 source Linux/setup.sh
-cd ../nuisance-icarus/cards
 ```
 
-## 7. Run processing
+## 8. Patch `libInputHandler.so` for relocatable NuWro link
+
+`libInputHandler.so` is linked against NuWro with an absolute path baked into the `NEEDED` entry:
+
+```
+0x0000000000000001 (NEEDED) Shared library: [/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro/bin/event1.so]
+```
+
+This causes the binary to fail on grid workers (where `/exp/...` is not mounted). Rewrite the `NEEDED` entry to a bare filename using `patchelf`:
 
 ```bash
-source process_genie.sh        # GENIE CV          — done
-source process_gibuu.sh        # GiBUU             — done
-source process_genie_lqcd.sh   # GENIE LQCD        — ready (reads from /pnfs)
-source process_nuwro.sh        # NuWro             — waiting on Jaesung
-source process_neut.sh         # NEUT              — requires build 5c
+patchelf --replace-needed \
+  /exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro/bin/event1.so \
+  event1.so \
+  /exp/icarus/app/users/rvizarr/nuisance-icarus/build/Linux/lib/libInputHandler.so
+
+# Verify
+readelf -d /exp/icarus/app/users/rvizarr/nuisance-icarus/build/Linux/lib/libInputHandler.so | grep event1
+# Should now show: [event1.so]
+```
+
+> [!IMPORTANT]
+> This patch is required for grid jobs. For local GPVM runs, set `LD_LIBRARY_PATH` to include `nuwro/bin` instead.
+
+## 9. Process generators (GPVM-interactive)
+
+GENIE CV / LQCD / MINERvA / GiBUU / NuWro can all be processed interactively on the GPVM. NEUT requires grid (see section 10).
+
+```bash
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus/nuisance-icarus/cards
+
+source process_genie.sh          # GENIE CV
+source process_gibuu.sh          # GiBUU
+source process_genie_lqcd.sh     # GENIE LQCD (reads from /pnfs)
+source process_genie_minerva.sh  # GENIE MINERvA (reads from /pnfs)
+source process_nuwro.sh          # NuWro
 ```
 
 > [!NOTE]
-> `process_genie_lqcd.sh` and `process_neut.sh` read from `/pnfs` (tape-backed). Files may need to be staged on first access — expect a delay before the first nuisflat call starts.
+> Scripts reading from `/pnfs` may pause on first access while files are staged from tape.
 
-> [!NOTE]
-> NuWro requires `regennuwro=1` in `GENIE.card` because Jaesung's files do not contain embedded flux/xsec histograms. Add `<config regennuwro='1'/>` before running `process_nuwro.sh`.
+## 10. Process NEUT (grid submission)
 
-## 8. Test download (one file each)
+NEUT files are 2.3 GB each — too large for interactive GPVM memory. Submit to HTCondor instead.
+
+### 10a. Prepare the tarball (one-time, ~6.4 GB)
+
+```bash
+# Inside SL7
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus
+mkdir -p /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/tars
+mkdir -p /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/output/fhc_Nu14
+mkdir -p /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/output/fhc_Nu-14
+
+# Stream directly to /pnfs (avoids home-directory quota issues)
+tar czf /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/tars/neut_nuisflat_builds.tar.gz \
+    build/Linux \
+    nuwro/bin \
+    nuwro/src \
+    neut/build/Linux \
+    nuisance-icarus/cards/GENIE.card
+
+# Integrity check
+tar tzf /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/tars/neut_nuisflat_builds.tar.gz | wc -l
+# Should print several thousand entries cleanly
+```
+
+### 10b. Submit 20 jobs
+
+```bash
+bash /exp/icarus/app/users/rvizarr/nuisance-icarus/nuisance-icarus/cards/submit_neut.sh
+```
+
+This requests **12 GB memory** per job (8 GB causes OOM kills with truncated outputs).
+
+### 10c. Monitor
+
+```bash
+jobsub_q --group icarus --user rvizarr | tail -3
+```
+
+### 10d. Verify and copy back to `/exp`
+
+```bash
+# Confirm all 20 outputs exist
+for FLUX in fhc_Nu14 fhc_Nu-14; do
+    for N in 0 1 2 3 4 5 6 7 8 9; do
+        f=/pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/output/${FLUX}/output_NEUT_${N}.nuisflat.root
+        [[ -f "$f" ]] || echo "MISSING: $FLUX $N"
+    done
+done
+
+# Verify a file isn't truncated (should print 1000000)
+root -l -b -q -e \
+    'TFile f("/pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/output/fhc_Nu14/output_NEUT_0.nuisflat.root"); std::cout << ((TTree*)f.Get("FlatTree_VARS"))->GetEntries() << std::endl;'
+
+# Copy to /exp
+mkdir -p /exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu14
+mkdir -p /exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu-14
+cp /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/output/fhc_Nu14/*.nuisflat.root \
+   /exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu14/
+cp /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/output/fhc_Nu-14/*.nuisflat.root \
+   /exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu-14/
+```
+
+### 10e. Failure modes (encountered during development)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `setup_icarus.sh` exits non-zero on worker | UPS setup uses `test Linux = Darwin` which returns 1 on Linux | Remove `set -e` from grid wrapper; keep `set -o pipefail` |
+| `tar: Unexpected EOF in archive` on worker | Home-directory quota truncated the tarball | Stream `tar czf` directly to `/pnfs`, never to `~/` |
+| `error while loading shared libraries: /exp/.../event1.so` | Absolute path baked into `libInputHandler.so` NEEDED | `patchelf --replace-needed` (section 8) |
+| `Docker job has gone over memory limit of 8000 Mb` | NEUT needs >8 GB | Request 12 GB in `jobsub_submit` |
+| Output file ~141 MB instead of ~235 MB | Worker OOM-killed; partial output copied back | Verify entry count with ROOT; delete and resubmit |
+| `gfal-copy error: 17 (File exists)` on resubmit | Truncated file blocks overwrite | `rm` the file from GPVM before resubmitting |
+
+## 11. Test download (one file each)
 
 > [!NOTE]
 > GiBUU file index starts at `1`, not `0`. All other generators start at `0`.
@@ -200,6 +298,20 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/tests-numubar/"
 ```
 
+### GENIE MINERvA — numu
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_MINERvA/fhc_Nu14/output_GENIE_0.nuisflat.root" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_MINERvA/tests-numu/"
+```
+
+### GENIE MINERvA — numubar
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_MINERvA/fhc_Nu-14/output_GENIE_0.nuisflat.root" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_MINERvA/tests-numubar/"
+```
+
 ### GiBUU — numu
 
 ```bash
@@ -214,38 +326,38 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/tests-numubar/"
 ```
 
-### NuWro — numu (after Jaesung updates files)
+### NuWro — numu
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu14/output_NuWro_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/tests-numu/"
 ```
 
-### NuWro — numubar (after Jaesung updates files)
+### NuWro — numubar
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu-14/output_NuWro_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/tests-numubar/"
 ```
 
-### NEUT — numu (after build 5c)
+### NEUT — numu
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu14/output_NEUT_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/tests-numu/"
 ```
 
-### NEUT — numubar (after build 5c)
+### NEUT — numubar
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu-14/output_NEUT_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/tests-numubar/"
 ```
 
-## 9. Full downloads
+## 12. Full downloads
 
 > [!WARNING]
-> GiBUU has ~2142 files in `fhc_Nu14` and ~1600 in `fhc_Nu-14`. Expect a long transfer.
+> GiBUU has ~2142 files in `fhc_Nu14` and ~1600 in `fhc_Nu-14`. Expect a long transfer (~10 GB).
 
 ### GENIE CV — numu
 
@@ -275,34 +387,6 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_LQCD/fhc_Nu-14/"
 ```
 
-### GiBUU — numu
-
-```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu14/*" \
-  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/fhc_Nu14/"
-```
-
-### GiBUU — numubar
-
-```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu-14/*" \
-  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/fhc_Nu-14/"
-```
-
-### NuWro — numu (after Jaesung updates files)
-
-```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu14/*" \
-  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu14/"
-```
-
-### NuWro — numubar (after Jaesung updates files)
-
-```bash
-scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu-14/*" \
-  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu-14/"
-```
-
 ### GENIE MINERvA — numu
 
 ```bash
@@ -317,20 +401,55 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_MINERvA/fhc_Nu-14/"
 ```
 
-### NEUT — numu (after build 5c)
+### GiBUU — numu
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/fhc_Nu14/"
+```
+
+### GiBUU — numubar
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GiBUU/fhc_Nu-14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GiBUU/fhc_Nu-14/"
+```
+
+### NuWro — numu
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu14/"
+```
+
+### NuWro — numubar
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NuWro/fhc_Nu-14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NuWro/fhc_Nu-14/"
+```
+
+### NEUT — numu
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/fhc_Nu14/"
 ```
 
-### NEUT — numubar (after build 5c)
+### NEUT — numubar
 
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/fhc_Nu-14/*" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/NEUT/fhc_Nu-14/"
 ```
 
-## Open questions
+## Local output sizes (for time/space planning)
 
-1. **NEUT private repo access** — contact NEUT authors via `https://github.com/neut-devel/neut`.
+| Generator | fhc_Nu14 | fhc_Nu-14 |
+| --- | --- | --- |
+| GENIE CV | 1.6 GB | 845 MB |
+| GENIE LQCD | 2.0 GB | 295 MB |
+| GENIE MINERvA | 2.1 GB | 1.9 GB |
+| GiBUU | 6.5 GB | 3.2 GB |
+| NuWro | 1.4 GB | 1.2 GB |
+| NEUT | 2.3 GB | 2.1 GB |
