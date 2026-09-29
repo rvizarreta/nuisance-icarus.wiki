@@ -8,11 +8,12 @@ End-to-end instructions for running `nuisflat` on each generator sample, then do
 | GiBUU | Done |
 | GENIE LQCD (`AR23_20i_01_000`) | Done |
 | GENIE MINERvA (`AR23_20i_02_000`) | Done |
+| GENIE hN2018 (`AR23_20b_00_000`) | Processing (GPVM-interactive) |
 | NuWro | Done |
 | NEUT | Done (grid submission required) |
 
 > [!NOTE]
-> NEUT and GiBUU files live on `/pnfs/icarus/persistent/users/jskim/Generators/` (tape-backed). All others on `/exp/icarus/data/users/jskim/Generators/`. NEUT was processed on the grid because the GPVM cannot hold its memory footprint.
+> NEUT, GiBUU, GENIE LQCD, GENIE MINERvA and GENIE hN2018 files live on `/pnfs/icarus/persistent/users/jskim/Generators/` (tape-backed). GENIE CV and NuWro are on `/exp/icarus/data/users/jskim/Generators/`. GENIE hN2018 is the same as GENIE CV (`AR23_20i_00_000`) but with the hN2018 FSI model. NEUT was processed on the grid because the GPVM cannot hold its memory footprint.
 
 ## 1. Enter SL7 container
 
@@ -175,7 +176,19 @@ readelf -d /exp/icarus/app/users/rvizarr/nuisance-icarus/build/Linux/lib/libInpu
 
 ## 9. Process generators (GPVM-interactive)
 
-GENIE CV / LQCD / MINERvA / GiBUU / NuWro can all be processed interactively on the GPVM. NEUT requires grid (see section 10).
+GENIE CV / LQCD / MINERvA / hN2018 / GiBUU / NuWro can all be processed interactively on the GPVM. NEUT requires grid (see section 10).
+
+Every process script calls `nuisflat`, so the shell needs the full environment first. In a fresh shell (inside the SL7 container), run sections 1 and 3, then:
+
+```bash
+source /exp/icarus/app/users/rvizarr/nuisance-icarus/neut/build/Linux/bin/setup.NEUT.sh
+source /exp/icarus/app/users/rvizarr/nuisance-icarus/build/Linux/setup.sh
+export LD_LIBRARY_PATH=/exp/icarus/app/users/rvizarr/nuisance-icarus/nuwro/bin:$LD_LIBRARY_PATH
+
+which nuisflat    # must print a path under build/Linux/bin, otherwise the scripts fail with "nuisflat: command not found"
+```
+
+Then run the scripts from the `cards/` directory (they use `-c GENIE.card` as a relative path):
 
 ```bash
 cd /exp/icarus/app/users/rvizarr/nuisance-icarus/nuisance-icarus/cards
@@ -184,11 +197,15 @@ source process_genie.sh          # GENIE CV
 source process_gibuu.sh          # GiBUU
 source process_genie_lqcd.sh     # GENIE LQCD (reads from /pnfs)
 source process_genie_minerva.sh  # GENIE MINERvA (reads from /pnfs)
+source process_genie_hn2018.sh   # GENIE hN2018 FSI (reads from /pnfs)
 source process_nuwro.sh          # NuWro
 ```
 
 > [!NOTE]
 > Scripts reading from `/pnfs` may pause on first access while files are staged from tape.
+
+> [!NOTE]
+> `process_genie_hn2018.sh` is `process_genie_minerva.sh` with the input path changed to `/pnfs/icarus/persistent/users/jskim/Generators/GENIE/AR23_20b_00_000/ICARUS/260604_3_04_00_AR23_hN2018/Target_Ar/fhc_Nu{14,-14}` and the output to `/exp/icarus/data/users/rvizarr/nuisance/GENIE_hN2018/fhc_Nu{14,-14}`. The input directories also contain flat trees made by Jaesung (`*.nuisflat.root`). The script skips them and regenerates the flat trees with the `nuisance-icarus` build.
 
 ## 10. Process NEUT (grid submission)
 
@@ -265,6 +282,13 @@ cp /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/output/fhc_Nu-14/*.nuisflat.
 | Output file ~141 MB instead of ~235 MB | Worker OOM-killed; partial output copied back | Verify entry count with ROOT; delete and resubmit |
 | `gfal-copy error: 17 (File exists)` on resubmit | Truncated file blocks overwrite | `rm` the file from GPVM before resubmitting |
 
+### 9a. Failure modes (GPVM-interactive)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `bash: nuisflat: command not found` for every file, script finishes immediately with "Done!" | Shell missing the environment (sections 1, 3, 7 and the block at the start of section 9) | Set up the environment, check `which nuisflat`, rerun. Nothing was processed, only empty output directories exist |
+| `nuisflat` cannot open `GENIE.card` | Script not started from `cards/` | `cd .../nuisance-icarus/cards` first |
+
 ## 11. Test download (one file each)
 
 > [!NOTE]
@@ -310,6 +334,20 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE
 ```bash
 scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_MINERvA/fhc_Nu-14/output_GENIE_0.nuisflat.root" \
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_MINERvA/tests-numubar/"
+```
+
+### GENIE hN2018 — numu
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_hN2018/fhc_Nu14/output_GENIE_0.nuisflat.root" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_hN2018/tests-numu/"
+```
+
+### GENIE hN2018 — numubar
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_hN2018/fhc_Nu-14/output_GENIE_0.nuisflat.root" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_hN2018/tests-numubar/"
 ```
 
 ### GiBUU — numu
@@ -401,6 +439,20 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE
   "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_MINERvA/fhc_Nu-14/"
 ```
 
+### GENIE hN2018 — numu
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_hN2018/fhc_Nu14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_hN2018/fhc_Nu14/"
+```
+
+### GENIE hN2018 — numubar
+
+```bash
+scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/GENIE_hN2018/fhc_Nu-14/*" \
+  "/Users/rvizarreta/Library/CloudStorage/GoogleDrive-rvizarreta14@gmail.com/My Drive/🏛 PhD Repository/🚀 Research/🤖 Experiments&Projects/ICARUS/ICARUS_CC0pi_GUNDAM/data/Generators/GENIE_hN2018/fhc_Nu-14/"
+```
+
 ### GiBUU — numu
 
 ```bash
@@ -450,6 +502,7 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/
 | GENIE CV | 1.6 GB | 845 MB |
 | GENIE LQCD | 2.0 GB | 295 MB |
 | GENIE MINERvA | 2.1 GB | 1.9 GB |
+| GENIE hN2018 | TBD | TBD |
 | GiBUU | 6.5 GB | 3.2 GB |
 | NuWro | 1.4 GB | 1.2 GB |
 | NEUT | 2.3 GB | 2.1 GB |
