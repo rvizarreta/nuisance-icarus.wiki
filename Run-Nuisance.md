@@ -8,7 +8,7 @@ End-to-end instructions for running `nuisflat` on each generator sample, then do
 | GiBUU | Done |
 | GENIE LQCD (`AR23_20i_01_000`) | Done |
 | GENIE MINERvA (`AR23_20i_02_000`) | Done |
-| GENIE hN2018 (`AR23_20b_00_000`) | Processing (GPVM-interactive) |
+| GENIE hN2018 (`AR23_20b_00_000`) | Done |
 | NuWro | Done |
 | NEUT | Done (grid submission required) |
 
@@ -207,6 +207,34 @@ source process_nuwro.sh          # NuWro
 > [!NOTE]
 > `process_genie_hn2018.sh` is `process_genie_minerva.sh` with the input path changed to `/pnfs/icarus/persistent/users/jskim/Generators/GENIE/AR23_20b_00_000/ICARUS/260604_3_04_00_AR23_hN2018/Target_Ar/fhc_Nu{14,-14}` and the output to `/exp/icarus/data/users/rvizarr/nuisance/GENIE_hN2018/fhc_Nu{14,-14}`. The input directories also contain flat trees made by Jaesung (`*.nuisflat.root`). The script skips them and regenerates the flat trees with the `nuisance-icarus` build.
 
+### 9a. Verify the outputs
+
+The process scripts keep looping when a file fails, and print `Done!` regardless, so check the counts and sizes afterwards. Example for hN2018 (adapt `OUT` and `IN` for other generators):
+
+```bash
+OUT=/exp/icarus/data/users/rvizarr/nuisance/GENIE_hN2018
+IN=/pnfs/icarus/persistent/users/jskim/Generators/GENIE/AR23_20b_00_000/ICARUS/260604_3_04_00_AR23_hN2018/Target_Ar
+
+for F in fhc_Nu14 fhc_Nu-14; do
+  nin=$(ls $IN/$F/output_GENIE_*.root | grep -v nuisflat | wc -l)
+  nout=$(ls $OUT/$F/*.nuisflat.root 2>/dev/null | wc -l)
+  echo "$F: inputs=$nin outputs=$nout"     # the two numbers must match
+done
+
+# smallest outputs, to catch truncated files
+ls -S -l $OUT/fhc_Nu14 | tail -3
+ls -S -l $OUT/fhc_Nu-14 | tail -3
+```
+
+GENIE hN2018: 100 files per flux (`fhc_Nu14` and `fhc_Nu-14`), 100,000 events each. The outputs are about 32 MB (`fhc_Nu14`) and 30.7 MB (`fhc_Nu-14`) per file. The notebook needs `n_files = 100` for both fluxes.
+
+### 9b. Failure modes (GPVM-interactive)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `bash: nuisflat: command not found` for every file, script finishes immediately with "Done!" | Shell missing the environment (sections 1, 3, 7 and the block at the start of section 9) | Set up the environment, check `which nuisflat`, rerun. Nothing was processed, only empty output directories exist |
+| `nuisflat` cannot open `GENIE.card` | Script not started from `cards/` | `cd .../nuisance-icarus/cards` first |
+
 ## 10. Process NEUT (grid submission)
 
 NEUT files are 2.3 GB each — too large for interactive GPVM memory. Submit to HTCondor instead.
@@ -281,13 +309,6 @@ cp /pnfs/icarus/scratch/users/rvizarr/neut_nuisflat/output/fhc_Nu-14/*.nuisflat.
 | `Docker job has gone over memory limit of 8000 Mb` | NEUT needs >8 GB | Request 12 GB in `jobsub_submit` |
 | Output file ~141 MB instead of ~235 MB | Worker OOM-killed; partial output copied back | Verify entry count with ROOT; delete and resubmit |
 | `gfal-copy error: 17 (File exists)` on resubmit | Truncated file blocks overwrite | `rm` the file from GPVM before resubmitting |
-
-### 9a. Failure modes (GPVM-interactive)
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| `bash: nuisflat: command not found` for every file, script finishes immediately with "Done!" | Shell missing the environment (sections 1, 3, 7 and the block at the start of section 9) | Set up the environment, check `which nuisflat`, rerun. Nothing was processed, only empty output directories exist |
-| `nuisflat` cannot open `GENIE.card` | Script not started from `cards/` | `cd .../nuisance-icarus/cards` first |
 
 ## 11. Test download (one file each)
 
@@ -502,7 +523,7 @@ scp "rvizarr@icarusgpvm04.fnal.gov:/exp/icarus/data/users/rvizarr/nuisance/NEUT/
 | GENIE CV | 1.6 GB | 845 MB |
 | GENIE LQCD | 2.0 GB | 295 MB |
 | GENIE MINERvA | 2.1 GB | 1.9 GB |
-| GENIE hN2018 | TBD | TBD |
+| GENIE hN2018 | ~3.2 GB (est.) | ~3.1 GB (est.) |
 | GiBUU | 6.5 GB | 3.2 GB |
 | NuWro | 1.4 GB | 1.2 GB |
 | NEUT | 2.3 GB | 2.1 GB |
