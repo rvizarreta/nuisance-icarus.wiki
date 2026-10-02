@@ -4,16 +4,19 @@ End-to-end instructions for running `nuisflat` on each generator sample, then do
 
 | Generator | Status |
 | --- | --- |
-| GENIE CV (`AR23_20i_00_000`) | Done |
-| GiBUU | Done |
-| GENIE LQCD (`AR23_20i_01_000`) | Done |
-| GENIE MINERvA (`AR23_20i_02_000`) | Done |
-| GENIE hN2018 (`AR23_20b_00_000`) | Done |
-| NuWro | Done |
-| NEUT | Done (grid submission required) |
+| GENIE CV (`AR23_20i_00_000`) | Re-run with the new signal-definition branches (input moved to `/pnfs`, see section 9) |
+| GiBUU | Done with the previous definition, re-run needed |
+| GENIE LQCD (`AR23_20i_01_000`) | Done with the previous definition, re-run needed |
+| GENIE MINERvA (`AR23_20i_02_000`) | Done with the previous definition, re-run needed |
+| GENIE hN2018 (`AR23_20b_00_000`) | Done with the previous definition, re-run needed |
+| NuWro | Done with the previous definition, re-run needed |
+| NEUT | Done with the previous definition, re-run needed (grid submission required) |
+
+> [!IMPORTANT]
+> The flat trees now contain extra branches that morph Howard's signal definition into ours (section 9c), and the final `ICARUS_1muNp0pi_IsSignal` changed (charged pions below 0.087 GeV/c no longer veto). Files made before this change do not have the new branches.
 
 > [!NOTE]
-> NEUT, GiBUU, GENIE LQCD, GENIE MINERvA and GENIE hN2018 files live on `/pnfs/icarus/persistent/users/jskim/Generators/` (tape-backed). GENIE CV and NuWro are on `/exp/icarus/data/users/jskim/Generators/`. GENIE hN2018 is the same as GENIE CV (`AR23_20i_00_000`) but with the hN2018 FSI model. NEUT was processed on the grid because the GPVM cannot hold its memory footprint.
+> All generator samples live on `/pnfs/icarus/persistent/users/jskim/Generators/` (tape-backed). The GENIE CV folder used to be under `/exp/icarus/data/users/jskim/Generators/` and was moved; the old path no longer exists. Jaesung's list of the samples is in section 9.0. GENIE hN2018 is the same as GENIE CV (`AR23_20i_00_000`) but with the hN2018 FSI model. NEUT was processed on the grid because the GPVM cannot hold its memory footprint.
 
 ## 1. Enter SL7 container
 
@@ -150,6 +153,19 @@ make install
 source Linux/setup.sh
 ```
 
+### 7a. Rebuild after editing the source (no re-configure)
+
+After changing `src/MCStudies/GenericFlux_Tester.cxx` or `.h` (for example to add flat-tree branches), do not re-run `cmake`. In a shell with the environment from sections 1 and 3 and the NEUT setup:
+
+```bash
+source /exp/icarus/app/users/rvizarr/nuisance-icarus/neut/build/Linux/bin/setup.NEUT.sh
+cd /exp/icarus/app/users/rvizarr/nuisance-icarus/build
+make install 2>&1 | grep -E "error|Error|\*\*\*"    # empty output = no errors (warnings are normal)
+source Linux/setup.sh
+```
+
+`make install` rewrites `libInputHandler.so`, which restores the absolute NuWro path. Run section 8 again before any grid job, and re-make the NEUT tarball (section 10a) because it contains the old build.
+
 ## 8. Patch `libInputHandler.so` for relocatable NuWro link
 
 `libInputHandler.so` is linked against NuWro with an absolute path baked into the `NEEDED` entry:
@@ -177,6 +193,34 @@ readelf -d /exp/icarus/app/users/rvizarr/nuisance-icarus/build/Linux/lib/libInpu
 ## 9. Process generators (GPVM-interactive)
 
 GENIE CV / LQCD / MINERvA / hN2018 / GiBUU / NuWro can all be processed interactively on the GPVM. NEUT requires grid (see section 10).
+
+### 9.0 Input samples
+
+Jaesung's samples for ICARUS NuMI fhc, numu (`fhc_Nu14`) and numubar (`fhc_Nu-14`) are all under `/pnfs/icarus/persistent/users/jskim/Generators/`. Some folders also contain his own `*.nuisflat.root` files, but those contain his 1muNp0pi signal definition, so we regenerate the flat trees with our build. The scripts skip his files.
+
+| Sample | Input folder (below `/pnfs/icarus/persistent/users/jskim/Generators/`, then `Target_Ar/fhc_Nu{14,-14}`) | Script |
+| --- | --- | --- |
+| GENIE AR23_20i CV | `GENIE/AR23_20i_00_000/ICARUS_NuMI/250611_GENIE_1MEvents` | `process_genie.sh` |
+| GENIE CV with FA from LQCD | `GENIE/AR23_20i_01_000/ICARUS/260123_3_04_00_AR23_FASeries` | `process_genie_lqcd.sh` |
+| GENIE CV with FA from MINERvA | `GENIE/AR23_20i_02_000/ICARUS/260123_3_04_00_AR23_FASeries` | `process_genie_minerva.sh` |
+| GENIE hN2018 FSI | `GENIE/AR23_20b_00_000/ICARUS/260604_3_04_00_AR23_hN2018` | `process_genie_hn2018.sh` |
+| GiBUU | `GiBUU/r2025_02/ICARUS_NuMI/250728_GiBUU_MoreStatsFromEAF` | `process_gibuu.sh` |
+| NuWro 25.11 (FA z-expansion from MINERvA) | `NuWro/25.11/ICARUS/251202_NuWro_BaseCard_1MEvents` | `process_nuwro.sh` |
+| NEUT 6.1.3 (RMF for QE) | `NEUT/6.1.3/ICARUS/260510_NEUT_Regen` | `process_neut.sh` (grid, section 10) |
+
+GENIE CV has 10 input files per flux, about 828 MB each, with 1,000,000 events per file.
+
+> [!WARNING]
+> `process_genie.sh` and `process_gibuu.sh` used to read from `/exp/icarus/data/users/jskim/Generators/...`. The GENIE CV folder no longer exists there. Point the script at `/pnfs` before running (GiBUU: the path above is from Jaesung's list; check it exists before the full run):
+>
+> ```bash
+> cd /exp/icarus/app/users/rvizarr/nuisance-icarus/nuisance-icarus/cards
+> sed -i 's#/exp/icarus/data/users/jskim/Generators/GENIE#/pnfs/icarus/persistent/users/jskim/Generators/GENIE#' process_genie.sh
+> sed -i 's#/exp/icarus/data/users/jskim/Generators/GiBUU#/pnfs/icarus/persistent/users/jskim/Generators/GiBUU#' process_gibuu.sh
+> grep INPUT_DIR process_genie.sh process_gibuu.sh    # both must now start with /pnfs
+> ```
+
+Before re-running a generator, keep the old output so a failed file cannot hide behind it, for example `mv /exp/icarus/data/users/rvizarr/nuisance/GENIE /exp/icarus/data/users/rvizarr/nuisance/GENIE_old_def`.
 
 Every process script calls `nuisflat`, so the shell needs the full environment first. In a fresh shell (inside the SL7 container), run sections 1 and 3, then:
 
@@ -228,12 +272,54 @@ ls -S -l $OUT/fhc_Nu-14 | tail -3
 
 GENIE hN2018: 100 files per flux (`fhc_Nu14` and `fhc_Nu-14`), 100,000 events each. The outputs are about 32 MB (`fhc_Nu14`) and 30.7 MB (`fhc_Nu-14`) per file. The notebook needs `n_files = 100` for both fluxes.
 
+Example for GENIE CV (10 files per flux):
+
+```bash
+OUT=/exp/icarus/data/users/rvizarr/nuisance/GENIE
+IN=/pnfs/icarus/persistent/users/jskim/Generators/GENIE/AR23_20i_00_000/ICARUS_NuMI/250611_GENIE_1MEvents/Target_Ar
+```
+
+Run the same loop as above. `ls` may be aliased to `ls -l` on the GPVM, which adds a `total` line to any `ls | wc -l`; use `ls -1` or the `grep -v nuisflat` form above for exact counts. After a full run, `grep -c "Flattree Generation Complete" <log>` should give 20 when the output was piped to a log with `tee`.
+
+Teardown messages like `Error in <TList::Clear>: A list is accessing an object already deleted` and `0/1000000 events passed selection + binning after reweight` appear after "Flattree Generation Complete" and do not affect the tree.
+
 ### 9b. Failure modes (GPVM-interactive)
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | `bash: nuisflat: command not found` for every file, script finishes immediately with "Done!" | Shell missing the environment (sections 1, 3, 7 and the block at the start of section 9) | Set up the environment, check `which nuisflat`, rerun. Nothing was processed, only empty output directories exist |
 | `nuisflat` cannot open `GENIE.card` | Script not started from `cards/` | `cd .../nuisance-icarus/cards` first |
+| `GENIE File IsZombie()` / `file ... does not exist` | Input folder moved (GENIE CV left `/exp` for `/pnfs`) | Check the path with `ls`, update `INPUT_DIR1/2` in the script (section 9.0) |
+| Old branches only, new `_Howard`/`_muonChanged`/`_protonChanged` missing | Output made before the rebuild, or the old build is still being sourced | Rebuild (section 7a), `source build/Linux/setup.sh`, re-run |
+
+### 9c. Signal-definition branches in the flat tree
+
+`FlatTree_VARS` has, besides `ICARUS_1muNp0pi_IsSignal`, three branches that change one requirement per step from Howard's CC0piNp definition to ours:
+
+| Branch | Requirement changed from the previous step |
+| --- | --- |
+| `ICARUS_1muNp0pi_IsSignal_Howard` | Howard: muon 0.226 < p < 0.8 GeV/c, leading proton 0.4 < p < 1.0 GeV/c, no pi+- or pi0 at any momentum |
+| `ICARUS_1muNp0pi_IsSignal_muonChanged` | Muon upper bound (0.8 GeV/c) removed |
+| `ICARUS_1muNp0pi_IsSignal_protonChanged` | Leading proton p > 0.31 GeV/c, no upper bound |
+| `ICARUS_1muNp0pi_IsSignal` | Charged pions vetoed only above 0.087 GeV/c (KE > 25 MeV); pi0 always vetoed |
+
+All steps also require at least one proton, no photon above 10 MeV and no other mesons or strange/charm baryons.
+
+> [!NOTE]
+> The muon upper bound of 0.8 GeV/c in the Howard step is not in Howard's technote, which lists only p_mu > 226 MeV/c. Confirm it before using the `_Howard` and `_muonChanged` branches.
+
+Reference counts from `output_GENIE_0.nuisflat.root`, `fhc_Nu14` (1,000,000 entries): `_Howard` 121,707; `_muonChanged` 282,088; `_protonChanged` 398,240; `IsSignal` 402,945. The counts must not decrease down that list.
+
+```bash
+root -l -b -q -e '
+TFile f("/tmp/test_genie.nuisflat.root");
+TTree *t = (TTree*)f.Get("FlatTree_VARS");
+std::cout << "entries " << t->GetEntries() << std::endl;
+const char* b[] = {"Howard","muonChanged","protonChanged"};
+for (auto s : b) std::cout << s << " " << t->GetEntries(Form("ICARUS_1muNp0pi_IsSignal_%s",s)) << std::endl;
+std::cout << "final " << t->GetEntries("ICARUS_1muNp0pi_IsSignal") << std::endl;
+'
+```
 
 ## 10. Process NEUT (grid submission)
 
